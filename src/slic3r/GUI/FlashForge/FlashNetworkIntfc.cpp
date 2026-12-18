@@ -1,4 +1,5 @@
 #include "FlashNetworkIntfc.h"
+#include <boost/log/trivial.hpp>
 #include <vector>
 
 #ifdef _WIN32
@@ -21,7 +22,7 @@ FlashNetworkIntfc::FlashNetworkIntfc(const char *libraryPath, const char *server
 #define INIT_FUNC_PTR(ptr, func) \
     ptr = (decltype(&func)) getFuncPtr(libraryHandle, #func); \
     if (ptr == nullptr) { \
-        printf("INIT_FUNC_PTR %s failed\n", #func); \
+        BOOST_LOG_TRIVIAL(error) << "FlashNetwork INIT_FUNC_PTR " << #func << " failed"; \
         return; \
     }
     int optionalCount = 0;
@@ -162,15 +163,27 @@ FlashNetworkIntfc::FlashNetworkIntfc(const char *libraryPath, const char *server
     // 3.4.0 has none of the optional functions and 3.4.3 has all of them. Anything in between is
     // rejected before it is initialized, the same as a library missing a required function.
     if (optionalMissing != 0 && optionalMissing != optionalCount) {
-        printf("load flashnetwork failed, %d of %d optional functions missing\n", optionalMissing, optionalCount);
+        BOOST_LOG_TRIVIAL(error) << "FlashNetwork load failed: " << optionalMissing
+            << " of " << optionalCount << " optional functions missing";
         return;
     }
     m_isLegacyLibrary = optionalMissing != 0;
-    if (initlize(serverSettingsPath, &logSettings) == FNET_OK && strcmp(getVersion(), m_isLegacyLibrary ? "3.4.0" : "3.4.3") == 0) {
+    const char *expectedVersion = m_isLegacyLibrary ? "3.4.0" : "3.4.3";
+    const int initRet = initlize(serverSettingsPath, &logSettings);
+    const char *version = getVersion();
+    if (initRet == FNET_OK && version != nullptr && strcmp(version, expectedVersion) == 0) {
         m_isOk = true;
+        return;
     }
-    else {
-        printf("initlize flashnetwork failed, version = %s", getVersion());
+    if (initRet != FNET_OK) {
+        BOOST_LOG_TRIVIAL(error) << "FlashNetwork fnet_initlize failed, ret=" << initRet
+            << ", serverSettings=" << (serverSettingsPath ? serverSettingsPath : "(null)")
+            << ", library version=" << (version ? version : "(null)");
+    } else {
+        BOOST_LOG_TRIVIAL(error) << "FlashNetwork version mismatch: library reports "
+            << (version ? version : "(null)") << ", expected " << expectedVersion;
+        // Do not leave a rejected library initialized; the destructor only unwinds when m_isOk is true.
+        uninitlize();
     }
 }
 
@@ -188,14 +201,16 @@ library_handle_t FlashNetworkIntfc::loadLibrary(const char *libraryPath)
     ::MultiByteToWideChar(CP_UTF8, NULL, libraryPath, (int)strlen(libraryPath), wpath.data(), (int)wpath.size());
     library_handle_t handle = LoadLibraryW(wpath.data());
     if (handle == INVALID_LIBRARY_HANDLE) {
-        printf("load network module error: %x\n", GetLastError());
+        BOOST_LOG_TRIVIAL(error) << "FlashNetwork LoadLibrary failed for " << libraryPath
+            << ", GetLastError=" << GetLastError();
     }
     return handle;
 #else
     library_handle_t handle = dlopen(libraryPath, RTLD_LAZY);
     if (handle == nullptr) {
         const char *dllError = dlerror();
-        printf("load network module error: %s\n", dllError);
+        BOOST_LOG_TRIVIAL(error) << "FlashNetwork dlopen failed for " << libraryPath << ": "
+            << (dllError ? dllError : "(no dlerror)");
     }
     return handle;
 #endif
@@ -206,13 +221,13 @@ void *FlashNetworkIntfc::getFuncPtr(library_handle_t libraryHandle, const char *
 #ifdef _WIN32
     void *funcPtr = GetProcAddress(libraryHandle, funcName);
     if (funcPtr == nullptr) {
-        printf("can't find function %s\n", funcName);
+        BOOST_LOG_TRIVIAL(error) << "FlashNetwork missing symbol: " << funcName;
     }
     return funcPtr;
 #else
     void *funcPtr = dlsym(libraryHandle, funcName);
     if (funcPtr == nullptr) {
-        printf("can't find function %s\n", funcName);
+        BOOST_LOG_TRIVIAL(error) << "FlashNetwork missing symbol: " << funcName;
     }
     return funcPtr;
 #endif

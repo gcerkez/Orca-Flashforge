@@ -73,7 +73,7 @@ echo -n "[9/9] Generating Linux app..."
     fi
     cp -fl "${ORIGINAL_BINARY_LOCATION}" "package/bin/@SLIC3R_APP_CMD@"
     if [[ -n "$NETWORK_LIBRARY_PATH" ]] ; then
-        cp -fl "$NETWORK_LIBRARY_PATH" "package/bin/$(basename "$NETWORK_LIBRARY_PATH")"
+        cp -fl "$NETWORK_LIBRARY_PATH" "package/bin/$(basename "$NETWORK_LIBRARY_PATH")" 2>/dev/null || cp -f "$NETWORK_LIBRARY_PATH" "package/bin/$(basename "$NETWORK_LIBRARY_PATH")"
     fi
 
     # create bin
@@ -87,6 +87,21 @@ export LD_LIBRARY_PATH="\$DIR/bin:\$LD_LIBRARY_PATH"
 # Only force LC_NUMERIC so decimal-point parsing stays in C locale (G-code requires '.'),
 # while keeping LC_MESSAGES/LC_CTYPE intact so translations (e.g. zh_CN) still load.
 export LC_NUMERIC=C
+
+# Auto-detect host TLS CA bundle so curl/OpenSSL certificate verification works across distros
+if [ -z "\${CURL_CA_BUNDLE:-}" ] && [ -z "\${SSL_CERT_FILE:-}" ]; then
+    for ca_file in \
+        /etc/ssl/certs/ca-certificates.crt \
+        /etc/pki/tls/certs/ca-bundle.crt \
+        /etc/ssl/ca-bundle.pem \
+        /etc/ssl/cert.pem; do
+        if [ -f "\$ca_file" ]; then
+            export CURL_CA_BUNDLE="\$ca_file"
+            export SSL_CERT_FILE="\$ca_file"
+            break
+        fi
+    done
+fi
 
 if [ "\$XDG_SESSION_TYPE" = "wayland" ] && [ "\$ZINK_DISABLE_OVERRIDE" != "1" ]; then
     if command -v glxinfo >/dev/null 2>&1; then
