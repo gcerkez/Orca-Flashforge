@@ -200,6 +200,12 @@ static t_config_enum_values s_keys_map_FuzzySkinType {
 };
 CONFIG_OPTION_ENUM_DEFINE_STATIC_MAPS(FuzzySkinType)
 
+static t_config_enum_values s_keys_map_FuzzySkinDisplacement {
+    { "path",            int(FuzzySkinDisplacement::Path) },
+    { "surface_normal",  int(FuzzySkinDisplacement::SurfaceNormal) }
+};
+CONFIG_OPTION_ENUM_DEFINE_STATIC_MAPS(FuzzySkinDisplacement)
+
 static t_config_enum_values s_keys_map_NoiseType {
     { "classic",        int(NoiseType::Classic) },
     { "perlin",         int(NoiseType::Perlin) },
@@ -3749,6 +3755,22 @@ void PrintConfigDef::init_fff_params()
     def->enum_labels.push_back(L("Ripple"));
     def->mode = comSimple;
     def->set_default_value(new ConfigOptionEnum<NoiseType>(NoiseType::Classic));
+
+    def = this->add("fuzzy_skin_displacement", coEnum);
+    def->label = L("Fuzzy skin displacement");
+    def->category = L("Others");
+    def->tooltip = L("Direction of the fuzzy-skin offset.\n"
+                     "Path perpendicular: classic 2D offset, perpendicular to the wall path in the layer plane.\n"
+                     "Surface normal: offset along the XY projection of the mesh surface normal. "
+                     "On vertical walls this matches classic; on sloped walls the texture follows the surface. "
+                     "Top and bottom solid infill is not fuzzed.");
+    def->enum_keys_map = &ConfigOptionEnum<FuzzySkinDisplacement>::get_enum_values();
+    def->enum_values.push_back("path");
+    def->enum_values.push_back("surface_normal");
+    def->enum_labels.push_back(L("Path perpendicular (classic)"));
+    def->enum_labels.push_back(L("Surface normal"));
+    def->mode = comSimple;
+    def->set_default_value(new ConfigOptionEnum<FuzzySkinDisplacement>(FuzzySkinDisplacement::Path));
 
     def = this->add("fuzzy_skin_scale", coFloat);
     def->label = L("Fuzzy skin feature size");

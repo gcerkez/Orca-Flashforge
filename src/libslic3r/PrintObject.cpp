@@ -24,6 +24,7 @@
 #include "Format/STL.hpp"
 #include "format.hpp"
 #include "AABBTreeLines.hpp"
+#include "FuzzySkinMeshQuery.hpp"
 
 #include <cstddef>
 #include <float.h>
@@ -530,6 +531,29 @@ void PrintObject::make_perimeters()
     }
 
     BOOST_LOG_TRIVIAL(debug) << "Generating perimeters in parallel - start";
+    m_fuzzy_skin_mesh.reset();
+    {
+        bool need_surface_normal = false;
+        for (size_t region_id = 0; region_id < this->num_printing_regions(); ++region_id) {
+            const PrintRegionConfig &cfg = this->printing_region(region_id).config();
+            if (cfg.fuzzy_skin.value != FuzzySkinType::None &&
+                cfg.fuzzy_skin.value != FuzzySkinType::Disabled_fuzzy &&
+                cfg.fuzzy_skin_displacement.value == FuzzySkinDisplacement::SurfaceNormal) {
+                need_surface_normal = true;
+                break;
+            }
+        }
+        if (need_surface_normal) {
+            if (const ModelObject *mo = this->model_object()) {
+                indexed_triangle_set its = mo->raw_indexed_triangle_set();
+                if (!its.indices.empty()) {
+                    its_transform(its, this->trafo_centered(), true);
+                    m_fuzzy_skin_mesh = std::make_shared<FuzzySkinMeshQuery>(std::move(its));
+                    BOOST_LOG_TRIVIAL(debug) << "Fuzzy skin surface-normal AABB built";
+                }
+            }
+        }
+    }
     tbb::parallel_for(
         tbb::blocked_range<size_t>(0, m_layers.size()),
         [this](const tbb::blocked_range<size_t>& range) {
@@ -1373,6 +1397,7 @@ bool PrintObject::invalidate_state_by_config_options(
             || opt_key == "fuzzy_skin_scale"
             || opt_key == "fuzzy_skin_octaves"
             || opt_key == "fuzzy_skin_persistence"
+            || opt_key == "fuzzy_skin_displacement"
             || opt_key == "detect_overhang_wall"
             || opt_key == "overhang_reverse"
             || opt_key == "overhang_reverse_internal_only"

@@ -23,6 +23,8 @@ option(BUILD_SHARED_LIBS "Build shared libs" OFF)
 set(lisbslic3r_sources
     AABBMesh.cpp
     AABBMesh.hpp
+    FuzzySkinMeshQuery.cpp
+    FuzzySkinMeshQuery.hpp
     AABBTreeIndirect.hpp
     AABBTreeLines.hpp
     Algorithm/LineSplit.cpp

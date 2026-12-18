@@ -35,6 +35,7 @@ class ModelObject;
 class Print;
 class PrintObject;
 class SupportLayer;
+class FuzzySkinMeshQuery;
 // BBS
 class TreeSupportData;
 class TreeSupport;
@@ -353,6 +354,7 @@ public:
     ConstLayerPtrsAdaptor        layers() const         { return ConstLayerPtrsAdaptor(&m_layers); }
     ConstSupportLayerPtrsAdaptor support_layers() const { return ConstSupportLayerPtrsAdaptor(&m_support_layers); }
     const Transform3d&           trafo() const          { return m_trafo; }
+    const FuzzySkinMeshQuery*    fuzzy_skin_mesh() const { return m_fuzzy_skin_mesh.get(); }
     // Trafo with the center_offset() applied after the transformation, to center the object in XY before slicing.
     Transform3d                  trafo_centered() const
         { Transform3d t = this->trafo(); t.pretranslate(Vec3d(- unscale<double>(m_center_offset.x()), - unscale<double>(m_center_offset.y()), 0)); return t; }
@@ -607,6 +609,7 @@ private:
     std::vector<SubLayerPlan>               m_local_z_sublayer_plan;
     // BBS
     std::shared_ptr<TreeSupportData>        m_tree_support_preview_cache;
+    std::shared_ptr<const FuzzySkinMeshQuery> m_fuzzy_skin_mesh;
 
     // this is set to true when LayerRegion->slices is split in top/internal/bottom
     // so that next call to make_perimeters() performs a union() before computing loops

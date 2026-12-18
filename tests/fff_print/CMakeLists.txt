@@ -6,6 +6,7 @@ add_executable(${_TEST_NAME}_tests
 	test_extrusion_entity.cpp
 	test_fill.cpp
 	test_flow.cpp
+	test_fuzzy_skin.cpp
 	test_gcode.cpp
 	test_gcodewriter.cpp
 	test_mixed_filament_e2e.cpp
@@ -23,3 +24,11 @@ set_property(TARGET ${_TEST_NAME}_tests PROPERTY FOLDER "tests")
 orcaslicer_copy_test_dlls()
 
 catch_discover_tests(${_TEST_NAME}_tests)
+
+# Dedicated target so fuzzy-skin unit tests stay independently runnable.
+add_executable(fuzzy_skin_tests
+	test_fuzzy_skin.cpp
+)
+target_link_libraries(fuzzy_skin_tests test_common libslic3r Catch2::Catch2WithMain)
+set_property(TARGET fuzzy_skin_tests PROPERTY FOLDER "tests")
+add_test(NAME fuzzy_skin_tests COMMAND fuzzy_skin_tests)

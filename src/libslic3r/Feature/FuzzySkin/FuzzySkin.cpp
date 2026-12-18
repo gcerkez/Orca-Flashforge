@@ -12,6 +12,7 @@
 #include "libslic3r/PrintConfig.hpp"
 
 #include "FuzzySkin.hpp"
+#include "libslic3r/FuzzySkinMeshQuery.hpp"
 
 #include "libnoise/noise.h"
 
@@ -290,8 +291,24 @@ static void fuzzy_extrusion_line_ripple(Arachne::ExtrusionJunctions& ext_lines, 
         ext_lines = std::move(out);
 }
 
+static Vec2d fuzzy_offset_dir(const Point& pa, const Vec2d& p0p1, coordf_t slice_z, const FuzzySkinConfig& cfg, const FuzzySkinMeshQuery* mesh)
+{
+    const Vec2d path_perp = perp(p0p1);
+    if (mesh != nullptr && cfg.displacement == FuzzySkinDisplacement::SurfaceNormal) {
+        const Vec3d n = mesh->displacement_dir(pa, slice_z, path_perp);
+        const Vec2d dir(n.x(), n.y());
+        const double n2 = dir.squaredNorm();
+        if (n2 > 1e-20)
+            return dir / std::sqrt(n2);
+    }
+    const double n2 = path_perp.squaredNorm();
+    if (n2 < 1e-20)
+        return Vec2d::Zero();
+    return path_perp / std::sqrt(n2);
+}
+
 // Thanks Cura developers for this function.
-void fuzzy_polyline(Points& poly, bool closed, coordf_t slice_z, const FuzzySkinConfig& cfg)
+void fuzzy_polyline(Points& poly, bool closed, coordf_t slice_z, const FuzzySkinConfig& cfg, const FuzzySkinMeshQuery* mesh)
 {
     if (cfg.noise_type == NoiseType::Ripple) {
         if (poly.size() < 3)
@@ -325,7 +342,7 @@ void fuzzy_polyline(Points& poly, bool closed, coordf_t slice_z, const FuzzySkin
         {
             Point pa = *p0 + (p0p1 * (p0pa_dist / p0p1_size)).cast<coord_t>();
             double r = noise->GetValue(unscale_(pa.x()), unscale_(pa.y()), slice_z) * cfg.thickness;
-            out.emplace_back(pa + (perp(p0p1).cast<double>().normalized() * r).cast<coord_t>());
+            out.emplace_back(pa + (fuzzy_offset_dir(pa, p0p1, slice_z, cfg, mesh) * r).cast<coord_t>());
         }
         dist_left_over = p0pa_dist - p0p1_size;
         p0 = &p1;
@@ -342,7 +359,7 @@ void fuzzy_polyline(Points& poly, bool closed, coordf_t slice_z, const FuzzySkin
 }
 
 // Thanks Cura developers for this function.
-void fuzzy_extrusion_line(Arachne::ExtrusionJunctions& ext_lines, coordf_t slice_z, const FuzzySkinConfig& cfg, bool closed)
+void fuzzy_extrusion_line(Arachne::ExtrusionJunctions& ext_lines, coordf_t slice_z, const FuzzySkinConfig& cfg, bool closed, const FuzzySkinMeshQuery* mesh)
 {
 
     if (cfg.noise_type == NoiseType::Ripple) {
@@ -380,14 +397,14 @@ void fuzzy_extrusion_line(Arachne::ExtrusionJunctions& ext_lines, coordf_t slice
             double r = noise->GetValue(unscale_(pa.x()), unscale_(pa.y()), slice_z) * cfg.thickness;
             switch (cfg.mode) { //the curly code for testing
                 case FuzzySkinMode::Displacement :
-                    out.emplace_back(pa + (perp(p0p1).cast<double>().normalized() * r).cast<coord_t>(), p1.w, p1.perimeter_index);
+                    out.emplace_back(pa + (fuzzy_offset_dir(pa, p0p1, slice_z, cfg, mesh) * r).cast<coord_t>(), p1.w, p1.perimeter_index);
                     break;
                 case FuzzySkinMode::Extrusion :
                     out.emplace_back(pa, std::max(p1.w + r + min_extrusion_width,  min_extrusion_width), p1.perimeter_index); 
                     break;
                 case FuzzySkinMode::Combined :
                     double rad = std::max(p1.w + r + min_extrusion_width,  min_extrusion_width);
-                    out.emplace_back(pa + (perp(p0p1).cast<double>().normalized() * ((rad  - p1.w) / 2)).cast<coord_t>(), rad, p1.perimeter_index); //0.05 - minimum width of extruded line
+                    out.emplace_back(pa + (fuzzy_offset_dir(pa, p0p1, slice_z, cfg, mesh) * ((rad  - p1.w) / 2)).cast<coord_t>(), rad, p1.perimeter_index); //0.05 - minimum width of extruded line
                     break;
             }
         }
@@ -439,7 +456,8 @@ void group_region_by_fuzzify(PerimeterGenerator& g)
                                   region_config.fuzzy_skin_ripples_per_layer,
                                   region_config.fuzzy_skin_ripple_offset,
                                   region_config.fuzzy_skin_layers_between_ripple_offset,
-                                  g.layer_id};
+                                  g.layer_id,
+                                  region_config.fuzzy_skin_displacement};
 
         auto it = std::find_if(regions.begin(), regions.end(), [&cfg](const ConfigSurfaces& item) {
             return item.config == cfg;
@@ -572,7 +590,7 @@ Polygon apply_fuzzy_skin(const Polygon& polygon, const PerimeterGenerator& perim
         }
 
         fuzzified = polygon;
-        fuzzy_polyline(fuzzified.points, true, slice_z, config);
+        fuzzy_polyline(fuzzified.points, true, slice_z, config, perimeter_generator.fuzzy_skin_mesh);
         return fuzzified;
     }
 
@@ -590,7 +608,7 @@ Polygon apply_fuzzy_skin(const Polygon& polygon, const PerimeterGenerator& perim
         const auto& mr = merged_regions.front();
         if (mr.expolygons.empty()) {
             fuzzified = polygon;
-            fuzzy_polyline(fuzzified.points, true, slice_z, *mr.config);
+            fuzzy_polyline(fuzzified.points, true, slice_z, *mr.config, perimeter_generator.fuzzy_skin_mesh);
             return fuzzified;
         }
         // Fall through to split_line with a single region below
@@ -636,7 +654,7 @@ Polygon apply_fuzzy_skin(const Polygon& polygon, const PerimeterGenerator& perim
         // Fuzzy splitted polygon
         if (std::all_of(splitted.begin(), splitted.end(), [](const Algorithm::SplitLineJunction& j) { return j.clipped; })) {
             // The entire polygon is fuzzified
-            fuzzy_polyline(fuzzified.points, true, slice_z, *r.config);
+            fuzzy_polyline(fuzzified.points, true, slice_z, *r.config, perimeter_generator.fuzzy_skin_mesh);
         } else {
             // Start from a non-clipped junction so wrapped clipped segments do
             // not need an artificial reconnection across the seam.
@@ -650,10 +668,11 @@ Polygon apply_fuzzy_skin(const Polygon& polygon, const PerimeterGenerator& perim
             segment.reserve(splitted.size());
             fuzzified.points.clear();
 
-            const auto fuzzy_current_segment = [&segment, &fuzzified, &r, slice_z]() {
+            const auto mesh = perimeter_generator.fuzzy_skin_mesh;
+            const auto fuzzy_current_segment = [&segment, &fuzzified, &r, slice_z, mesh]() {
                 fuzzified.points.push_back(segment.front());
                 const auto back = segment.back();
-                fuzzy_polyline(segment, false, slice_z, *r.config);
+                fuzzy_polyline(segment, false, slice_z, *r.config, mesh);
                 fuzzified.points.insert(fuzzified.points.end(), segment.begin(), segment.end());
                 fuzzified.points.push_back(back);
                 segment.clear();
@@ -690,7 +709,7 @@ void apply_fuzzy_skin(Arachne::ExtrusionLine* extrusion, const PerimeterGenerato
         const auto& config  = regions.begin()->first;
         const bool  fuzzify = should_fuzzify(config, perimeter_generator.layer_id, extrusion->inset_idx, is_contour);
         if (fuzzify)
-            fuzzy_extrusion_line(extrusion->junctions, slice_z, config);
+            fuzzy_extrusion_line(extrusion->junctions, slice_z, config, true, perimeter_generator.fuzzy_skin_mesh);
     } else {
         // Merge regions that produce identical fuzzy effects (differ only in type).
         // When the style (e.g. External) and a painted region (All) both fuzzify this loop
@@ -701,7 +720,7 @@ void apply_fuzzy_skin(Arachne::ExtrusionLine* extrusion, const PerimeterGenerato
 
             // Fast path: single merged region — apply directly without splitting
             if (merged_regions.size() == 1 && merged_regions.front().expolygons.empty()) {
-                fuzzy_extrusion_line(extrusion->junctions, slice_z, *merged_regions.front().config);
+                fuzzy_extrusion_line(extrusion->junctions, slice_z, *merged_regions.front().config, true, perimeter_generator.fuzzy_skin_mesh);
                 return;
             }
 #ifdef DEBUG_FUZZY
@@ -751,7 +770,7 @@ void apply_fuzzy_skin(Arachne::ExtrusionLine* extrusion, const PerimeterGenerato
                 // Fuzzy splitted extrusion
                 if (std::all_of(splitted.begin(), splitted.end(), [](const Algorithm::SplitLineJunction& j) { return j.clipped; })) {
                     // The entire polygon is fuzzified
-                    fuzzy_extrusion_line(extrusion->junctions, slice_z, *r.config);
+                    fuzzy_extrusion_line(extrusion->junctions, slice_z, *r.config, true, perimeter_generator.fuzzy_skin_mesh);
                     continue;
                 } else {
                     const auto                              current_ext = extrusion->junctions;
@@ -759,12 +778,13 @@ void apply_fuzzy_skin(Arachne::ExtrusionLine* extrusion, const PerimeterGenerato
                     segment.reserve(current_ext.size());
                     extrusion->junctions.clear();
 
-                    const auto fuzzy_current_segment = [&segment, &extrusion, &r, slice_z]() {
+                    const auto mesh = perimeter_generator.fuzzy_skin_mesh;
+                    const auto fuzzy_current_segment = [&segment, &extrusion, &r, slice_z, mesh]() {
                         // Orca: non fuzzy points to isolate fuzzy region
                         const auto front = segment.front();
                         const auto back  = segment.back();
 
-                        fuzzy_extrusion_line(segment, slice_z, *r.config, false);
+                        fuzzy_extrusion_line(segment, slice_z, *r.config, false, mesh);
                         // Orca: only add non fuzzy point if it's not in the extrusion closing point.
                         if (!extrusion->junctions.empty() && extrusion->junctions.front().p != front.p) {
                             extrusion->junctions.push_back(front);

@@ -10,6 +10,9 @@
 #include "SurfaceCollection.hpp"
 
 namespace Slic3r {
+
+class FuzzySkinMeshQuery;
+
 struct FuzzySkinConfig
 {
     FuzzySkinType type;
@@ -23,8 +26,9 @@ struct FuzzySkinConfig
     FuzzySkinMode mode;
     int           ripples_per_layer;
     double        ripple_offset;
-    int           layers_between_ripple_offset;
-    int           layer_id;
+    int                   layers_between_ripple_offset;
+    int                   layer_id;
+    FuzzySkinDisplacement displacement = FuzzySkinDisplacement::Path;
 
     bool operator==(const FuzzySkinConfig& r) const
     {
@@ -39,7 +43,8 @@ struct FuzzySkinConfig
             && mode == r.mode
             && ripples_per_layer == r.ripples_per_layer
             && ripple_offset == r.ripple_offset
-            && layers_between_ripple_offset == r.layers_between_ripple_offset;
+            && layers_between_ripple_offset == r.layers_between_ripple_offset
+            && displacement == r.displacement;
     }
 
     bool operator!=(const FuzzySkinConfig& r) const { return !(*this == r); }
@@ -63,6 +68,7 @@ template<> struct hash<Slic3r::FuzzySkinConfig>
         boost::hash_combine(seed, std::hash<int>{}(c.ripples_per_layer));
         boost::hash_combine(seed, std::hash<double>{}(c.ripple_offset));
         boost::hash_combine(seed, std::hash<int>{}(c.layers_between_ripple_offset));
+        boost::hash_combine(seed, std::hash<int>{}(static_cast<int>(c.displacement)));
         return seed;
     }
 };
@@ -105,6 +111,7 @@ public:
     bool                                           has_fuzzy_hole = false;
     // Preserve construction order so overlap precedence remains deterministic.
     std::vector<std::pair<FuzzySkinConfig, ExPolygons>> regions_by_fuzzify;
+    const FuzzySkinMeshQuery                           *fuzzy_skin_mesh = nullptr;
     
     PerimeterGenerator(
         // Input:
