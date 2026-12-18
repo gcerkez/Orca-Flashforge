@@ -528,7 +528,8 @@ static bool same_fuzzy_effect(const FuzzySkinConfig& a, const FuzzySkinConfig& b
         && a.mode                         == b.mode
         && a.ripples_per_layer            == b.ripples_per_layer
         && a.ripple_offset                == b.ripple_offset
-        && a.layers_between_ripple_offset == b.layers_between_ripple_offset;
+        && a.layers_between_ripple_offset == b.layers_between_ripple_offset
+        && a.displacement                 == b.displacement;
 }
 
 static std::vector<MergedFuzzyRegion> collect_merged_fuzzy_regions(const std::vector<std::pair<FuzzySkinConfig, ExPolygons>>& regions,
