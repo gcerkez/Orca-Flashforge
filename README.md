@@ -24,14 +24,16 @@ Orca-Flashforge is an open source slicer for FDM printers.
   - Tools needed: Xcode, CMake, Git, gettext, Automake, Perl
   - run `build_release_macos.sh`
 
-# Linux Enhancements & Bug Fixes (Flash Studio / Orca-Flashforge 1.7.15)
-This release incorporates critical stability fixes for modern Linux systems:
-- **Crash Prevention on Wayland & X11**: Retains OpenGL dlopen handle in the GLAD loader, preventing null pointer crashes in `glad_glViewport` when navigating between Prepare, Preview, and Device tabs.
+# Linux Enhancements & Bug Fixes (Flash Studio / Orca-Flashforge 1.7.15-linux.2)
+This release builds on upstream `release_0817` (`1.7.15`) — the latest published FlashForge source code — and incorporates Linux stability fixes, community features, and translations. See [CHANGELOG.md](CHANGELOG.md) for the full history and version rationale.
+- **Crash Prevention on Wayland, Mesa & X11**: Retains OpenGL dlopen handle in the GLAD loader, fixes `NaN` clipping discards across all 12 GLSL shaders, guards thumbnail rendering against foreign GL contexts (e.g., WebKitGTK), and guards `HintNotification`/`NotificationManager` against null `ImGui`/`ImFont` state.
 - **Prepare Tab GL Canvas Restoration**: Fixed the blank 3D pane issue on Linux by restoring `enable_render(true)` and dirty flags during delayed window mapping in Wayland/GTK.
-- **FlashNetwork 3.4.0 Integration**: Accepts FlashNetwork 3.4.0 ([PR #69](https://github.com/FlashForge/Orca-Flashforge/pull/69)) so network printing, WAN/LAN printer discovery, and G-code upload work on Linux.
-- **LAN Camera Streaming**: Implemented LAN stream control ([PR #39](https://github.com/FlashForge/Orca-Flashforge/pull/39)) directly to printer `/control` endpoints with port 8080 MJPEG fallback.
-- **Model Filename Casing**: Fixed case-sensitive `.stl` vs `.STL` model filename mismatches for Adventurer 5M/Pro, AD5X, and Guider 3 Ultra profiles ([PR #74](https://github.com/FlashForge/Orca-Flashforge/pull/74)).
-- **Packaging in Containers**: Added container detection for Distrobox/Podman to build standalone AppImages without host FUSE requirements.
+- **FlashNetwork 3.4.0 & Standalone LAN Pairing**: Accepts FlashNetwork 3.4.0 ([PR #69](https://github.com/FlashForge/Orca-Flashforge/pull/69)), logs errors via Boost.Log with cleanup on mismatch, disables default verbose auth logging, and adds `AddPrinterDialog` ([PR #131](https://github.com/FlashForge/Orca-Flashforge/pull/131)) for account-free LAN discovery and access-code pairing.
+- **Default-Browser Google Sign-In & TLS Hardening**: Routes Google/OAuth redirects to the system default browser via `resources/browser-auth/` (`python3` fallback on Linux/macOS), removes WebView script injection, suppresses URL/JS logs, and enables TLS certificate verification in `Http.cpp` and `FFUtils.cpp` with host CA bundle auto-detection in AppRun.
+- **First-Run Wizard, Camera & Profiles**: Creates `PRESET_SYSTEM_DIR` on first run ([PR #116](https://github.com/FlashForge/Orca-Flashforge/pull/116)), implements LAN camera stream control ([PR #39](https://github.com/FlashForge/Orca-Flashforge/pull/39)), fixes case-sensitive `.stl`/`.STL` filenames ([PR #74](https://github.com/FlashForge/Orca-Flashforge/pull/74)), and registers `orcaflashforge://` / `orcaflashforgeopen://` URL schemes ([PR #32](https://github.com/FlashForge/Orca-Flashforge/pull/32)).
+- **Performance & Slicing Features**: Faster bridge merging, non-freezing 300s `MZ_BEST_SPEED` auto-backups, interactive LOD for dense meshes (>120k triangles), shared GPU/raycaster data for painted instances, and optional fuzzy-skin displacement along mesh surface normals.
+- **Localizations**: Added Brazilian Portuguese (`pt_BR`) and Slovak (`sk`, [PR #81](https://github.com/FlashForge/Orca-Flashforge/pull/81)), and updated Japanese (`ja`, [PR #131](https://github.com/FlashForge/Orca-Flashforge/pull/131)).
+- **Packaging in Containers**: Added container detection for Distrobox/Podman, GCC 15 GMP `-std=gnu17` compatibility, and cross-filesystem `libFlashNetwork.so` copy fallback.
 
 # License
 Orca-Flashforge is licensed under the GNU Affero General Public License, version 3. Orca-Flashforge is based on Orca Slicer by SoftFever.

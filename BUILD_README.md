@@ -1,12 +1,14 @@
 # Building Orca-Flashforge (Flash Studio) AppImage on Ubuntu 24.04 with Distrobox
 
-This guide describes how to replicate the build of **Flash Studio / Orca-Flashforge 1.7.15** into a standalone Linux AppImage with **FlashNetwork 3.4.0** support using **Podman**, **Distrobox**, and an **Ubuntu 24.04** container.
+This guide describes how to replicate the build of **Flash Studio / Orca-Flashforge 1.7.15-linux.2** into a standalone Linux AppImage with **FlashNetwork 3.4.0** support using **Podman**, **Distrobox**, and an **Ubuntu 24.04** container.
+
+> **Note:** Upstream `FlashForge/Orca-Flashforge` `release_0817` (`1.7.15`) is the latest published source code. See [CHANGELOG.md](CHANGELOG.md) for the full list of folded PRs/community fork fixes in `1.7.15-linux.2` and why this version string is used.
 
 ---
 
 ## 1. Overview of Fixes & PRs Incorporated
 
-This repository incorporates the following bug fixes, stability enhancements, and packaging tools:
+This repository incorporates the following bug fixes, stability enhancements, and packaging tools (plus `1.7.15-linux.2` additions documented in [CHANGELOG.md](CHANGELOG.md)):
 
 ### 1.1 Upstream PRs Incorporated
 1. **FlashNetwork 3.4.0 Support ([PR #69](https://github.com/FlashForge/Orca-Flashforge/pull/69))**:
@@ -170,7 +172,7 @@ Clone the fork and checkout the `linux-build-changes` branch:
 
 ```bash
 cd ~/orca-flashforge
-git clone -b linux-build-changes https://github.com/gcerkez/Orca-Flashforge.git source
+git clone -b release/1.7.15-linux.2 https://github.com/gcerkez/Orca-Flashforge.git source
 cd source
 ```
 
@@ -205,15 +207,18 @@ cd ~/orca-flashforge/source
 The final compiled AppImage is located at:
 
 ```
-source/build/Flash Studio_ubuntu24.04_V1.7.15.AppImage
+source/build/Flash Studio_ubuntu24.04_V1.7.15-linux.2.AppImage
 ```
 
 You can run it directly on the host machine:
 
 ```bash
-chmod +x "source/build/Flash Studio_ubuntu24.04_V1.7.15.AppImage"
-./"source/build/Flash Studio_ubuntu24.04_V1.7.15.AppImage"
+chmod +x "source/build/Flash Studio_ubuntu24.04_V1.7.15-linux.2.AppImage"
+./"source/build/Flash Studio_ubuntu24.04_V1.7.15-linux.2.AppImage"
 ```
+
+### Bazzite / Immutable Linux & NVIDIA Wayland Note
+On Wayland sessions with NVIDIA driver > 555 (such as Bazzite), the bundled `AppRun` wrapper automatically enables Zink/Mesa fallback and `WEBKIT_DISABLE_DMABUF_RENDERER=1` (override with `ZINK_DISABLE_OVERRIDE=1` if desired). For desktop integration on immutable hosts (as documented in `Setoku/orca-flashforge-linux`), place a `.desktop` launcher pointing to your AppImage with `StartupWMClass=flash-slicer`.
 
 ---
 
