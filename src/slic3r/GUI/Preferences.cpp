@@ -139,7 +139,9 @@ wxBoxSizer *PreferencesDialog::create_item_language_combobox(wxString title, wxS
         wxLANGUAGE_KOREAN,
         wxLANGUAGE_SPANISH,
         wxLANGUAGE_RUSSIAN,
-        wxLANGUAGE_TURKISH
+        wxLANGUAGE_TURKISH,
+        wxLANGUAGE_PORTUGUESE_BRAZILIAN,
+        wxLANGUAGE_SLOVAK
     };
 
     auto translations = wxTranslations::Get()->GetAvailableTranslations(SLIC3R_APP_KEY);
@@ -238,6 +240,9 @@ wxBoxSizer *PreferencesDialog::create_item_language_combobox(wxString title, wxS
         }
         else if (vlist[i] == wxLocale::GetLanguageInfo(wxLANGUAGE_PORTUGUESE_BRAZILIAN)) {
             language_name = wxString::FromUTF8("Português (Brasil)");
+        }
+        else if (vlist[i] == wxLocale::GetLanguageInfo(wxLANGUAGE_SLOVAK)) {
+            language_name = wxString::FromUTF8("Slovenčina");
         }
         else if (vlist[i] == wxLocale::GetLanguageInfo(wxLANGUAGE_LITHUANIAN)) {
             language_name = wxString::FromUTF8("lietuvi\xc5\xb3");
