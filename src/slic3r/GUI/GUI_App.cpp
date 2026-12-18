@@ -108,6 +108,7 @@
 #include "slic3r/GUI/FlashForge/FFDownloadTool.hpp"
 #include "slic3r/GUI/FlashForge/FFWebViewPanel.hpp"
 #include "slic3r/GUI/FlashForge/LoginDialog.hpp"
+#include "slic3r/GUI/FlashForge/BrowserLoginDialog.hpp"
 #include "slic3r/GUI/FlashForge/ReLoginDialog.hpp"
 #include "slic3r/GUI/FlashForge/MultiComHelper.hpp"
 #include "slic3r/GUI/FlashForge/MultiComMgr.hpp"
@@ -4846,6 +4847,29 @@ void GUI_App::ShowDownNetPluginDlg() {
     }
 }
 
+void GUI_App::ShowBrowserGoogleLogin()
+{
+    if (nullptr == app_config) {
+        return;
+    }
+    static bool browser_login_active = false;
+    if (browser_login_active)
+        return;
+    struct LoginGuard {
+        bool &active;
+        explicit LoginGuard(bool &value) : active(value) { active = true; }
+        ~LoginGuard() { active = false; }
+    } login_guard(browser_login_active);
+    BrowserLoginDialog browser_login(mainframe);
+    if (browser_login.ShowModal() != wxID_OK && !is_flashforge_login()) {
+        json result;
+        result["command"] = "studio_loginfailed";
+        result["data"]["message"] = _L("Browser sign-in ended without completing authentication.").utf8_string();
+        result["sequence_id"] = "10001";
+        run_script(wxString::Format("window.postMessage(%s)", wxString::FromUTF8(result.dump())));
+    }
+}
+
 void GUI_App::ShowUserLogin(bool show)
 {
     if (show) {
@@ -5428,6 +5452,15 @@ void GUI_App::start_flashforge_session_attempt()
 
 void GUI_App::schedule_flashforge_session_retry(ComErrno error, ComSessionInitStage stage)
 {
+    // A successful OAuth return does not guarantee a usable account session.
+    // Stop retrying after three attempts so the login UI cannot wait forever.
+    if (m_auto_login_retry_count >= 2) {
+        m_auto_login_state = FlashLoginRecoveryState::Idle;
+        wxCommandEvent failed_event(EVT_LOGIN_FAILED);
+        failed_event.SetEventObject(this);
+        wxPostEvent(this, failed_event);
+        return;
+    }
     static constexpr int retry_delays_seconds[] = {2, 5, 10, 30, 60};
     const size_t delay_index = std::min<size_t>(m_auto_login_retry_count, std::size(retry_delays_seconds) - 1);
     const int delay_seconds = retry_delays_seconds[delay_index];

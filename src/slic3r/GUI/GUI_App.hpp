@@ -542,6 +542,7 @@ private:
     void            ShowUserGuide();
     void            ShowDownNetPluginDlg();
     void            ShowUserLogin(bool show = true);
+    void            ShowBrowserGoogleLogin();
     void            ShowOnlyFilament();
     //BBS
     void            request_login(bool show_user_info = false);
