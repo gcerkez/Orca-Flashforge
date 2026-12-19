@@ -9,4 +9,4 @@ ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
 cd "${ROOT_DIR}" || exit 1
 
-ctest --test-dir build/tests -C Release -R "Http|Placeholder|fuzzy_skin" --output-junit "${ROOT_DIR}/ctest_results.xml" --output-on-failure -j
+ctest --test-dir build/tests -C Release -R "Http|Placeholder|fuzzy_skin" --output-junit "${ROOT_DIR}/ctest_results.xml" --output-on-failure --no-tests=error -j

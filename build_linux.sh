@@ -8,7 +8,7 @@ SCRIPT_PATH=$(dirname "$(readlink -f "${0}")")
 pushd "${SCRIPT_PATH}" > /dev/null
 
 function usage() {
-    echo "Usage: ./${SCRIPT_NAME} [-1][-b][-c][-d][-D][-e][-F][-g][-h][-i][-j N][-N FILE][-p][-r][-s][-t][-u][-l][-L]"
+    echo "Usage: ./${SCRIPT_NAME} [-1][-b][-c][-d][-D][-e][-F][-g][-h][-i][-j N][-n][-N FILE][-p][-r][-s][-t][-u][-l][-L]"
     echo "   -1: limit builds to one core (where possible)"
     echo "   -j N: limit builds to N cores (where possible)"
     echo "   -b: build in Debug mode"
@@ -21,6 +21,7 @@ function usage() {
     echo "   -g: run the requested build steps inside a Docker/Podman Ubuntu 24.04 container similar to the GitHub Actions Linux runner"
     echo "   -h: prints this help text"
     echo "   -i: build the Orca Slicer AppImage (optional)"
+    echo "   -n: explicitly omit FlashNetwork, disabling automatic library detection"
     echo "   -N FILE: copy the specified FlashNetwork library into the AppImage next to the executable"
     echo "   -p: boost ccache hit rate by disabling precompiled headers (default: ON)"
     echo "   -r: skip RAM and disk checks (low RAM compiling)"
@@ -42,7 +43,7 @@ unset name
 BUILD_DIR=build
 BUILD_CONFIG=Release
 FORWARDED_ARGS=()
-while getopts ":1j:bcCdDeFghiN:prstulL" opt ; do
+while getopts ":1j:bcCdDeFghinN:prstulL" opt ; do
   case ${opt} in
     1 )
         export CMAKE_BUILD_PARALLEL_LEVEL=1
@@ -52,7 +53,12 @@ while getopts ":1j:bcCdDeFghiN:prstulL" opt ; do
         export CMAKE_BUILD_PARALLEL_LEVEL=$OPTARG
         FORWARDED_ARGS+=("-j" "$OPTARG")
         ;;
+    n )
+        NO_NETWORK_LIBRARY=1
+        FORWARDED_ARGS+=("-n")
+        ;;
     N )
+        EXPLICIT_NETWORK_LIBRARY=1
         NETWORK_LIBRARY_PATH=$OPTARG
         ;;
     b )
@@ -139,7 +145,13 @@ if [[ -n "${CLEAN_DOCKER_IMAGE}" ]] && [[ -z "${USE_DOCKER}" ]] ; then
     exit 1
 fi
 
-if [[ -z "${NETWORK_LIBRARY_PATH}" ]] ; then
+if [[ -n "${NO_NETWORK_LIBRARY}" ]] ; then
+    if [[ -n "${EXPLICIT_NETWORK_LIBRARY}" ]] ; then
+        echo "Error: -n and -N are mutually exclusive." >&2
+        exit 1
+    fi
+    unset NETWORK_LIBRARY_PATH
+elif [[ -z "${NETWORK_LIBRARY_PATH}" ]] ; then
     for candidate in \
         "${SCRIPT_PATH}/libFlashNetwork.so" \
         "${SCRIPT_PATH}/resources/libFlashNetwork.so" \
@@ -189,7 +201,7 @@ function print_and_run() {
     # Remove empty arguments, leading and trailing spaces
     for item in "$@" ; do
         if [[ -n $item ]]; then
-            cmd+=( "$(echo "${item}" | xargs)" )
+            cmd+=( "${item}" )
         fi
     done
 
@@ -596,7 +608,7 @@ if [[ -n "${BUILD_ORCA}" ]] || [[ -n "${BUILD_TESTS}" ]] ; then
     fi
     if [[ -n "${BUILD_TESTS}" ]] ; then
 	echo "Building tests ..."
-	print_and_run cmake --build ${BUILD_DIR} --config "${BUILD_CONFIG}" --target tests_all || true
+	print_and_run cmake --build ${BUILD_DIR} --config "${BUILD_CONFIG}" --target tests_all
     fi
     echo "done"
 fi
@@ -609,13 +621,18 @@ if [[ -n "${BUILD_IMAGE}" || -n "${BUILD_ORCA}" ]] ; then
         if [[ -n "${BUILD_IMAGE}" ]] ; then
             extra_script_args="-i"
         fi
-        if [[ -n "${NETWORK_LIBRARY_PATH}" ]] ; then
+        if [[ -n "${NO_NETWORK_LIBRARY}" ]] ; then
+            print_and_run ${build_linux_image} ${extra_script_args} -R "${BUILD_CONFIG}" -n
+        elif [[ -n "${NETWORK_LIBRARY_PATH}" ]] ; then
             print_and_run ${build_linux_image} ${extra_script_args} -R "${BUILD_CONFIG}" -N "${NETWORK_LIBRARY_PATH}"
         else
             print_and_run ${build_linux_image} ${extra_script_args} -R "${BUILD_CONFIG}"
         fi
 
         echo "done"
+    else
+        echo "Error: missing configured packaging script: ${build_linux_image}" >&2
+        exit 1
     fi
     popd > /dev/null # build
 fi

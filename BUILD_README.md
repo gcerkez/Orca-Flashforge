@@ -1,14 +1,14 @@
 # Building Orca-Flashforge (Flash Studio) AppImage on Ubuntu 24.04 with Distrobox
 
-This guide describes how to replicate the build of **Flash Studio / Orca-Flashforge 1.7.15-linux.2** into a standalone Linux AppImage with **FlashNetwork 3.4.0** support using **Podman**, **Distrobox**, and an **Ubuntu 24.04** container.
+This guide describes how to replicate the build of **Flash Studio / Orca-Flashforge 1.7.15-linux.3** into a standalone Linux AppImage with **FlashNetwork 3.4.0** support using **Podman**, **Distrobox**, and an **Ubuntu 24.04** container.
 
-> **Note:** Upstream `FlashForge/Orca-Flashforge` `release_0817` (`1.7.15`) is the latest published source code. See [CHANGELOG.md](CHANGELOG.md) for the full list of folded PRs/community fork fixes in `1.7.15-linux.2` and why this version string is used.
+> **Note:** Upstream `FlashForge/Orca-Flashforge` `release_0817` (`1.7.15`) is the latest published source code. See [CHANGELOG.md](CHANGELOG.md) for the full list of folded PRs/community fork fixes in `1.7.15-linux.3` and why this version string is used.
 
 ---
 
 ## 1. Overview of Fixes & PRs Incorporated
 
-This repository incorporates the following bug fixes, stability enhancements, and packaging tools (plus `1.7.15-linux.2` additions documented in [CHANGELOG.md](CHANGELOG.md)):
+This repository incorporates the following bug fixes, stability enhancements, and packaging tools (plus `1.7.15-linux.3` additions documented in [CHANGELOG.md](CHANGELOG.md)):
 
 ### 1.1 Upstream PRs Incorporated
 1. **FlashNetwork 3.4.0 Support ([PR #69](https://github.com/FlashForge/Orca-Flashforge/pull/69))**:
@@ -168,11 +168,11 @@ rm -rf flashnetwork
 
 ### Step 3.4: Clone Repository & Checkout Branch
 
-Clone the fork and checkout the `linux-build-changes` branch:
+Clone the fork and checkout the development release branch:
 
 ```bash
 cd ~/orca-flashforge
-git clone -b release/1.7.15-linux.2 https://github.com/gcerkez/Orca-Flashforge.git source
+git clone -b release/1.7.15-linux.3 https://github.com/gcerkez/Orca-Flashforge.git source
 cd source
 ```
 
@@ -207,14 +207,14 @@ cd ~/orca-flashforge/source
 The final compiled AppImage is located at:
 
 ```
-source/build/Flash Studio_ubuntu24.04_V1.7.15-linux.2.AppImage
+source/build/Flash Studio_ubuntu24.04_V1.7.15-linux.3.AppImage
 ```
 
 You can run it directly on the host machine:
 
 ```bash
-chmod +x "source/build/Flash Studio_ubuntu24.04_V1.7.15-linux.2.AppImage"
-./"source/build/Flash Studio_ubuntu24.04_V1.7.15-linux.2.AppImage"
+chmod +x "source/build/Flash Studio_ubuntu24.04_V1.7.15-linux.3.AppImage"
+./"source/build/Flash Studio_ubuntu24.04_V1.7.15-linux.3.AppImage"
 ```
 
 ### Bazzite / Immutable Linux & NVIDIA Wayland Note
@@ -233,3 +233,21 @@ On Wayland sessions with NVIDIA driver > 555 (such as Bazzite), the bundled `App
 | `-l` | Use Clang compiler |
 | `-L` | Use `ld.lld` linker |
 | `-N <file>` | Bundle the specified FlashNetwork library into `bin/` inside the AppImage |
+
+
+## 6. Comparing the two AppImages
+
+Build the slicer and tests once, then package both variants from the same build:
+
+```bash
+./build_linux.sh -n -s -t -i -r -l -L
+mv "build/Flash Studio_ubuntu24.04_V1.7.15-linux.3.AppImage" ./FlashStudio-standard.AppImage
+(cd build && bash src/build_linux_image.sh -i -R Release -N /absolute/path/libFlashNetwork.so)
+mv "build/Flash Studio_ubuntu24.04_V1.7.15-linux.3.AppImage" ./FlashStudio-FlashNetwork.AppImage
+```
+
+The new `-n` switch disables automatic bundling even if a library is present nearby. The runtime loader still checks the executable directory, `data_dir()/plugins/libFlashNetwork.so`, and `resources/libFlashNetwork.so`. The source does not establish automatic downloading of this vendor library. Compare with a fresh configuration directory to avoid an already installed plugin masking the difference. Test startup, Prepare/Preview/Device tabs, printer discovery, pairing and a small print; CLI smoke tests do not verify printer connectivity.
+
+### CI publication
+
+A push to `release/<version>` builds and tests both variants, checks the extracted AppImages for library presence/absence and identical slicer and AppRun bytes, and publishes a development pre-release from the tested commit only after required C++ tests succeed. The standard image, profile validator, source commit and SHA256SUMS.txt are published. The bundled variant is only uploaded if the repository owner has confirmed redistribution rights and sets repository Actions variable `FLASHNETWORK_REDISTRIBUTION_ALLOWED=true` before the build. Optionally set `FLASHNETWORK_SHA256` to a trusted SHA-256 of the vendor library to pin it. The official 1.7.9 vendor AppImage is downloaded at build time; the proprietary library is never committed. Existing tags and releases are not overwritten; use a new version for subsequent release changes.

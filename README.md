@@ -24,7 +24,7 @@ Orca-Flashforge is an open source slicer for FDM printers.
   - Tools needed: Xcode, CMake, Git, gettext, Automake, Perl
   - run `build_release_macos.sh`
 
-# Linux Enhancements & Bug Fixes (Flash Studio / Orca-Flashforge 1.7.15-linux.2)
+# Linux Enhancements & Bug Fixes (Flash Studio / Orca-Flashforge 1.7.15-linux.3)
 This release builds on upstream `release_0817` (`1.7.15`) — the latest published FlashForge source code — and incorporates Linux stability fixes, community features, and translations. See [CHANGELOG.md](CHANGELOG.md) for the full history and version rationale.
 - **Crash Prevention on Wayland, Mesa & X11**: Retains OpenGL dlopen handle in the GLAD loader, fixes `NaN` clipping discards across all 12 GLSL shaders, guards thumbnail rendering against foreign GL contexts (e.g., WebKitGTK), and guards `HintNotification`/`NotificationManager` against null `ImGui`/`ImFont` state.
 - **Prepare Tab GL Canvas Restoration**: Fixed the blank 3D pane issue on Linux by restoring `enable_render(true)` and dirty flags during delayed window mapping in Wayland/GTK.
@@ -34,6 +34,14 @@ This release builds on upstream `release_0817` (`1.7.15`) — the latest publish
 - **Performance & Slicing Features**: Faster bridge merging, non-freezing 300s `MZ_BEST_SPEED` auto-backups, interactive LOD for dense meshes (>120k triangles), shared GPU/raycaster data for painted instances, and optional fuzzy-skin displacement along mesh surface normals.
 - **Localizations**: Added Brazilian Portuguese (`pt_BR`) and Slovak (`sk`, [PR #81](https://github.com/FlashForge/Orca-Flashforge/pull/81)), and updated Japanese (`ja`, [PR #131](https://github.com/FlashForge/Orca-Flashforge/pull/131)).
 - **Packaging in Containers**: Added container detection for Distrobox/Podman, GCC 15 GMP `-std=gnu17` compatibility, and cross-filesystem `libFlashNetwork.so` copy fallback.
+
+## Linux development releases
+
+GitHub Actions compiles once and packages two Ubuntu 24.04 x86_64 AppImages:
+- Standard: no bundled FlashNetwork library (normal plugin lookup remains enabled).
+- FlashNetwork: includes the official 1.7.9 Linux release's FlashNetwork 3.4.0 library when redistribution is authorized.
+
+The same executable and launcher are used by both. Required CI tests must pass before publishing the pre-release. See [BUILD_README.md](BUILD_README.md) for opt-in and comparison instructions.
 
 # License
 Orca-Flashforge is licensed under the GNU Affero General Public License, version 3. Orca-Flashforge is based on Orca Slicer by SoftFever.

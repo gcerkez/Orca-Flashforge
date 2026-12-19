@@ -2,7 +2,15 @@
 
 All notable changes to this Linux-focused fork of **Flash Studio / Orca-Flashforge** are documented in this file.
 
-## Versioning Rationale
+## 1.7.15-linux.3 — 2026-12-19 (development)
+
+- Build the same Linux slicer once, package a standard AppImage and a FlashNetwork 3.4.0 AppImage; keep graphics settings unchanged.
+- Add explicit `-n` to both build and packaging scripts to prevent silent auto-bundling. Preserve optional runtime plugin search. Do not suppress test build failures; require nonempty CTest selection.
+- Verify packaging, CLI smoke tests, byte-identical executable and launcher, and publish checked assets from the tested source commit via Actions. Bundled public assets require confirmed redistribution authorization.
+- Review upstream PRs: #15's MPFR URL fix is superseded by the current pinned MPFR 4.2.2 mirrors; #28 adds filament presets, deferred pending material/profile validation. #32, #39, #47, #69, #74, #81, #116, #131 are documented in prior releases; #40 is the existing source base. Dependency update PRs #27/#29/#30 are already superseded by the CI action versions.
+- Rechecked community fork heads: zamora322's latest graphics/network changes and Psych0h3ad's browser pairing are covered by .2; defer the separate identity/update-channel changes and sudharsan-gandhi's wave-overhang/mixed-color integration because they alter behavior beyond the controlled Linux packaging comparison.
+
+## Previous Versioning Rationale
 
 This release is versioned **`1.7.15-linux.2`** (`Orca_Flashforge_VERSION "1.7.15-linux.2"`):
 

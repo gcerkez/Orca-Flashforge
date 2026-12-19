@@ -383,7 +383,7 @@ jobs:
         shell: bash
         run: |
           rm -f ./build/Flash\ Studio_*_V*.AppImage
-          ./build_linux.sh -istrlL
+          ./build_linux.sh -nistrlL
           ./scripts/check_appimage_libs.sh ./build/package "./build/package/bin/flash studio"
           shopt -s nullglob
           appimages=(./build/Flash\ Studio_*_V*.AppImage)
@@ -391,6 +391,87 @@ jobs:
           mv -f "${appimages[0]}" ./build/OrcaSlicer_Linux_AppImage${{ env.ubuntu-ver-str }}_${{ env.ver }}.AppImage
           chmod +x ./build/OrcaSlicer_Linux_AppImage${{ env.ubuntu-ver-str }}_${{ env.ver }}.AppImage
           tar -cvpf build_tests.tar build/tests
+
+      - name: Package and verify Linux development variants
+        if: ${{ runner.os == 'Linux' && github.repository == 'gcerkez/Orca-Flashforge' && startsWith(github.ref, 'refs/heads/release/') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+        shell: bash
+        env:
+          REDISTRIBUTE_FLASHNETWORK: ${{ vars.FLASHNETWORK_REDISTRIBUTION_ALLOWED }}
+          EXPECTED_FLASHNETWORK_SHA256: ${{ vars.FLASHNETWORK_SHA256 }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^set(Orca_Flashforge_VERSION "\([^"]*\)").*/\1/p' version.inc)
+          test "$GITHUB_REF_NAME" = "release/$version"
+          mkdir -p release-assets
+          prefix="FlashStudio_${version}_ubuntu24.04_x86_64"
+          standard="$PWD/release-assets/${prefix}.AppImage"
+          cp "build/OrcaSlicer_Linux_AppImage${{ env.ubuntu-ver-str }}_${{ env.ver }}.AppImage" "$standard"
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          function verify_image() {
+            local image="$1" mode="$2" dest="$work/$2"
+            mkdir -p "$dest"
+            (
+              cd "$dest"
+              chmod +x "$image"
+              "$image" --appimage-extract > /dev/null
+              if [[ "$mode" == standard ]]; then
+                test -z "$(find squashfs-root -name libFlashNetwork.so -print -quit)"
+              else
+                test -s squashfs-root/bin/libFlashNetwork.so
+                cmp "$work/libFlashNetwork.so" squashfs-root/bin/libFlashNetwork.so
+              fi
+              mkdir -p home config
+              HOME="$PWD/home" XDG_CONFIG_HOME="$PWD/config" timeout 90s "$image" --appimage-extract-and-run --help > help.log
+              test -s help.log
+            )
+          }
+          verify_image "$standard" standard
+          # Obtain the vendor binary for comparison, not from an untrusted fork.
+          curl --fail --location --retry 5 --retry-all-errors --connect-timeout 30 \
+            'https://github.com/FlashForge/Orca-Flashforge/releases/download/1.7.9/Flash.Studio_ubuntu24.04_V1.7.9.AppImage' \
+            --output "$work/vendor.AppImage"
+          (
+            cd "$work"
+            chmod +x vendor.AppImage
+            ./vendor.AppImage --appimage-extract 'bin/libFlashNetwork.so'
+            cp squashfs-root/bin/libFlashNetwork.so libFlashNetwork.so
+          )
+          readelf -h "$work/libFlashNetwork.so" | grep 'Advanced Micro Devices X86-64'
+          sha256sum "$work/libFlashNetwork.so"
+          if [[ -n "$EXPECTED_FLASHNETWORK_SHA256" ]]; then
+            printf '%s  %s\n' "$EXPECTED_FLASHNETWORK_SHA256" "$work/libFlashNetwork.so" | sha256sum -c -
+          fi
+          (
+            cd build
+            bash src/build_linux_image.sh -i -R Release -N "$work/libFlashNetwork.so"
+          )
+          ./scripts/check_appimage_libs.sh ./build/package "./build/package/bin/flash studio"
+          shopt -s nullglob
+          images=(build/Flash\ Studio_*_V*.AppImage)
+          test "${#images[@]}" -eq 1
+          bundled="$work/${prefix}_FlashNetwork.AppImage"
+          mv "${images[0]}" "$bundled"
+          verify_image "$bundled" bundled
+          cmp "$work/standard/squashfs-root/bin/flash studio" "$work/bundled/squashfs-root/bin/flash studio"
+          cmp "$work/standard/squashfs-root/AppRun" "$work/bundled/squashfs-root/AppRun"
+          if [[ "$REDISTRIBUTE_FLASHNETWORK" == true ]]; then
+            mv "$bundled" release-assets/
+          else
+            echo "::notice::Bundled variant built and smoke-tested; public upload disabled pending FlashNetwork redistribution authorization."
+          fi
+          tar -czf "release-assets/FlashStudio_${version}_profile_validator.tar.gz" -C build/src/Release OrcaSlicer_profile_validator
+          printf '%s\n' "$GITHUB_SHA" > release-assets/SOURCE_COMMIT.txt
+          (cd release-assets && sha256sum -- *.AppImage *.tar.gz SOURCE_COMMIT.txt > SHA256SUMS.txt)
+
+      - name: Upload verified Linux development release assets
+        if: ${{ runner.os == 'Linux' && github.repository == 'gcerkez/Orca-Flashforge' && startsWith(github.ref, 'refs/heads/release/') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: flashstudio-dev-release-${{ github.sha }}
+          path: release-assets/
+          if-no-files-found: error
+          compression-level: 0
 
         # Use tar because upload-artifacts won't always preserve directory structure
         # and doesn't preserve file permissions

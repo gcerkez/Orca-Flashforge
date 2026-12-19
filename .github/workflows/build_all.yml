@@ -99,7 +99,7 @@ jobs:
     name: Unit Tests
     runs-on: ${{ vars.SELF_HOSTED && 'orca-lnx-server' || 'ubuntu-24.04' }}
     needs: build_linux
-    if: ${{ !cancelled() && success() }}
+    if: ${{ !cancelled() && success() && !inputs.build-deps-only }}
     permissions:
       contents: read
       checks: write
@@ -145,6 +145,46 @@ jobs:
         uses: geekyeggo/delete-artifact@v6
         with:
           name: ${{ github.sha }}-tests
+  publish_linux_dev:
+    name: Publish Linux development pre-release
+    needs: [build_linux, unit_tests]
+    if: ${{ success() && github.repository == 'gcerkez/Orca-Flashforge' && startsWith(github.ref, 'refs/heads/release/') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !inputs.build-deps-only }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: flashstudio-dev-release-${{ github.sha }}
+          path: release-assets
+      - name: Publish tested assets without moving existing tags
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$GITHUB_REF_NAME"
+          version="${version#release/}"
+          test "$version" = "$(sed -n 's/^set(Orca_Flashforge_VERSION "\([^"]*\)").*/\1/p' version.inc)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-linux\.[0-9]+$ ]]
+          test "$(cat release-assets/SOURCE_COMMIT.txt)" = "$GITHUB_SHA"
+          (cd release-assets && sha256sum -c SHA256SUMS.txt)
+          if git show-ref --verify --quiet "refs/tags/$version"; then
+            test "$(git rev-parse "refs/tags/$version^{commit}")" = "$GITHUB_SHA"
+          fi
+          if gh release view "$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release $version already exists; refusing to overwrite assets. Use a new development version."
+            exit 1
+          fi
+          notes="Linux development build from $GITHUB_SHA. Both packaging variants use identical slicer and graphics configuration. See CHANGELOG.md. SHA256SUMS.txt verifies the published files."
+          if ! compgen -G 'release-assets/*_FlashNetwork.AppImage' > /dev/null; then
+            notes="$notes The FlashNetwork-bundled variant was not published because redistribution has not been enabled."
+          fi
+          gh release create "$version" release-assets/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Flash Studio $version (Dev Pre-release)" --notes "$notes" --prerelease --draft
+          gh release edit "$version" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
   flatpak:
     name: "Flatpak"
     container:

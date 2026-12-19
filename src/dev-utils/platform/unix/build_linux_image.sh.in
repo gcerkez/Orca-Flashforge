@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+set -e
 
 # Despite the script name, this doesn't necessarily create an "image";
 # it sets up a compatibility script wrapper for the binary and arranges some resources.
@@ -7,18 +8,23 @@ export ROOT=$(echo $ROOT | grep . || pwd)
 export NCORES=`nproc --all`
 CONFIG=Release
 
-while getopts ":ihN:R:" opt; do
+while getopts ":ihnN:R:" opt; do
   case ${opt} in
     i )
         export BUILD_IMAGE="1"
         ;;
-    h ) echo "Usage: ./build_linux_image.sh [-i][-N file][-R config]"
+    h ) echo "Usage: ./build_linux_image.sh [-i][-n][-N file][-R config]"
         echo "   -i: Generate Appimage (optional)"
+        echo "   -n: omit FlashNetwork and disable automatic detection"
         echo "   -N FILE: copy the specified FlashNetwork library next to the executable"
         echo "   -R: Specify from which config to obtain the binary: Release, RelWithDebInfo, or Debug"
         exit 1
         ;;
+    n )
+        NO_NETWORK_LIBRARY=1
+        ;;
     N )
+        EXPLICIT_NETWORK_LIBRARY=1
         NETWORK_LIBRARY_PATH=$OPTARG
         ;;
     R )
@@ -27,7 +33,13 @@ while getopts ":ihN:R:" opt; do
   esac
 done
 
-if [[ -z "$NETWORK_LIBRARY_PATH" ]] ; then
+if [[ -n "$NO_NETWORK_LIBRARY" ]] ; then
+    if [[ -n "$EXPLICIT_NETWORK_LIBRARY" ]] ; then
+        echo "Error: -n and -N are mutually exclusive." >&2
+        exit 1
+    fi
+    unset NETWORK_LIBRARY_PATH
+elif [[ -z "$NETWORK_LIBRARY_PATH" ]] ; then
     for candidate in \
         "libFlashNetwork.so" \
         "../libFlashNetwork.so" \
@@ -59,6 +71,9 @@ echo -n "[9/9] Generating Linux app..."
 
     # Copy Resources
     cp -Rf ../resources package/resources
+    if [[ -n "$NO_NETWORK_LIBRARY" ]]; then
+        find package/resources -name libFlashNetwork.so -delete
+    fi
     
     # Find and hard link the @SLIC3R_APP_CMD@ binary from Multi-Config build
     ORIGINAL_BINARY_LOCATION=""
@@ -73,7 +88,7 @@ echo -n "[9/9] Generating Linux app..."
     fi
     cp -fl "${ORIGINAL_BINARY_LOCATION}" "package/bin/@SLIC3R_APP_CMD@"
     if [[ -n "$NETWORK_LIBRARY_PATH" ]] ; then
-        cp -fl "$NETWORK_LIBRARY_PATH" "package/bin/$(basename "$NETWORK_LIBRARY_PATH")" 2>/dev/null || cp -f "$NETWORK_LIBRARY_PATH" "package/bin/$(basename "$NETWORK_LIBRARY_PATH")"
+        cp -fl "$NETWORK_LIBRARY_PATH" "package/bin/libFlashNetwork.so" 2>/dev/null || cp -f "$NETWORK_LIBRARY_PATH" "package/bin/libFlashNetwork.so"
     fi
 
     # create bin
