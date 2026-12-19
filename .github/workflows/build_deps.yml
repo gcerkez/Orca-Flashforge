@@ -98,7 +98,16 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: |
             mkdir -p ${{ github.workspace }}/deps/build
-            ./build_linux.sh -drlL
+            for attempt in 1 2 3; do
+              if ./build_linux.sh -drlL; then
+                break
+              fi
+              if [ "$attempt" -eq 3 ]; then
+                exit 1
+              fi
+              echo "Deps build attempt $attempt failed (e.g. transient GitHub 429); retrying in 60s..."
+              sleep 60
+            done
             cd deps/build
             tar -czvf OrcaSlicer_dep_ubuntu_$(date +"%Y%m%d").tar.gz OrcaSlicer_dep
 
